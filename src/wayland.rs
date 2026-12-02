@@ -11,6 +11,7 @@ mod scale;
 mod seat;
 mod socket;
 mod surface;
+mod transparent;
 mod update;
 mod wake;
 mod windows;
@@ -43,7 +44,10 @@ use crate::scale::ScaleFactor;
 use crate::window::NamedWindow;
 use crate::{Cursor, LayerWindow, Monitor};
 
+use std::rc::Rc;
+
 use surface::{OpenWindow, View};
+use transparent::TransparentPixel;
 
 struct WaylandState {
     // every window has its own layer surface and gpu, and is dropped before the connection
@@ -66,6 +70,7 @@ struct WaylandState {
     layer_shell: LayerShell,
     xdg_shell: XdgShell,
     shm: Shm,
+    transparent_pixel: Option<Rc<TransparentPixel>>,
 
     // both are needed for fractional scales like 1.25, none when the compositor lacks one
     fractional_scale: Option<WpFractionalScaleManagerV1>,
@@ -151,6 +156,7 @@ impl WaylandApp {
             layer_shell,
             xdg_shell,
             shm,
+            transparent_pixel: None,
 
             fractional_scale,
             viewporter,

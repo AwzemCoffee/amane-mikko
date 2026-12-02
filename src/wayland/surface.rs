@@ -20,6 +20,7 @@ use super::{
     WaylandState,
     layer::{self, Settings},
     scale::Fractional,
+    transparent::TransparentSurface,
 };
 
 // one surface on screen, with everything it needs to draw and take input
@@ -53,6 +54,9 @@ pub struct OpenWindow {
 
     // the gpu draws into the surface, so it has to go first when both are dropped
     pub gpu: Option<Gpu>,
+
+    // zero-gpu transparent wl_shm + viewport backing; dropped before the role
+    pub transparent: Option<TransparentSurface>,
 
     // none at whole scales; dropped before the role, since it belongs to its surface
     pub fractional: Option<Fractional>,

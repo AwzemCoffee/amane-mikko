@@ -38,6 +38,7 @@ impl OpenWindow {
         }
 
         let was_visible = current.visible;
+        let was_transparent = current.transparent_input;
 
         *current = settings;
 
@@ -46,6 +47,13 @@ impl OpenWindow {
             if was_visible {
                 self.hide();
             }
+
+            return;
+        }
+
+        // switching between GPU and transparent shm backing recreates the surface cleanly
+        if was_visible && settings.transparent_input != was_transparent {
+            self.hide();
 
             return;
         }
@@ -108,6 +116,7 @@ impl OpenWindow {
          * its configure list, causing fatal INVALID_SURFACE_STATE protocol errors
          */
         self.gpu = None;
+        self.transparent = None;
         self.fractional = None;
         if let Role::Layer { surface, .. } = &mut self.role {
             *surface = None;

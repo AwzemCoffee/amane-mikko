@@ -131,6 +131,14 @@ impl OpenWindow {
      * out with the commit that presenting the frame makes
      */
     fn present(&mut self, renderer: Renderer) -> bool {
+        if let Some(transparent) = self.transparent.as_mut() {
+            let Some(surface) = self.role.wl_surface() else {
+                return false;
+            };
+
+            return transparent.present(surface, self.width, self.height);
+        }
+
         let (buffer_width, buffer_height) = match &self.fractional {
             // a buffer at the exact scale, shown back at the window's size
             Some(fractional) => {

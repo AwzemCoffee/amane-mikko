@@ -32,6 +32,8 @@ pub struct Settings {
     pub namespace: &'static str,
 
     pub visible: bool,
+
+    pub transparent_input: bool,
 }
 
 impl From<&LayerWindow> for Settings {
@@ -51,6 +53,8 @@ impl From<&LayerWindow> for Settings {
             namespace: window.namespace,
 
             visible: window.visible,
+
+            transparent_input: window.transparent_input,
         }
     }
 }
@@ -247,5 +251,17 @@ mod tests {
         settings.vertical = Vertical::Top;
         settings.margin.bottom = 10;
         assert_eq!(to_exclusive_zone(&settings, ScaleFactor::new(1.0)), 40);
+    }
+
+    #[test]
+    fn settings_captures_transparent_input_flag() {
+        let regular = LayerWindow::new().width(Full).height(Full);
+        assert!(!Settings::from(&regular).transparent_input);
+
+        let backdrop = LayerWindow::new()
+            .width(Full)
+            .height(Full)
+            .transparent_input();
+        assert!(Settings::from(&backdrop).transparent_input);
     }
 }

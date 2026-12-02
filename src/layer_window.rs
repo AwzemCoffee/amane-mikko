@@ -19,6 +19,9 @@ pub struct LayerWindow {
 
     pub(crate) visible: bool,
 
+    // true when backed by a 1x1 transparent wl_shm pixel + wp_viewport instead of a GPU surface
+    pub(crate) transparent_input: bool,
+
     // none means the whole window takes the pointer
     pub(crate) input_region: Option<Vec<InputArea>>,
 
@@ -174,6 +177,15 @@ impl LayerWindow {
         self
     }
 
+    // uses a 1x1 transparent wl_shm buffer scaled via wp_viewport instead of allocating a GPU
+    // swapchain; intended for invisible click-catcher backdrops (falls back to GPU if viewporter
+    // is unavailable)
+    pub fn transparent_input(mut self) -> Self {
+        self.transparent_input = true;
+
+        self
+    }
+
     // only these areas take the pointer, everywhere else clicks go to the windows below
     pub fn input_region(mut self, areas: Vec<InputArea>) -> Self {
         self.input_region = Some(areas);
@@ -225,6 +237,8 @@ impl LayerWindowNeedsHeight {
             namespace: "amane",
 
             visible: true,
+
+            transparent_input: false,
 
             input_region: None,
 

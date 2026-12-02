@@ -58,17 +58,32 @@ impl WaylandState {
 
     // everything a window needs besides its surface is the same for layers and lock screens
     pub fn add(&mut self, view: View, output: Option<WlOutput>, role: Role) {
-        let (gpu, fractional) = if let Some(wl_surface) = role.wl_surface() {
-            // the gpu draws straight into the surface, so it gets libwayland's own pointers
-            let display = self.connection.backend().display_ptr().cast();
-            let surface = wl_surface.id().as_ptr().cast();
+        let want_transparent = matches!(
+            &role,
+            Role::Layer { settings, .. } if settings.transparent_input
+        );
+        let wl_surface = role.wl_surface().cloned();
+        let (gpu, transparent, fractional) = if let Some(wl_surface) = wl_surface {
+            let transparent = if want_transparent {
+                self.make_transparent(&wl_surface)
+            } else {
+                None
+            };
+            if transparent.is_some() {
+                (None, transparent, None)
+            } else {
+                // the gpu draws straight into the surface, so it gets libwayland's own pointers
+                let display = self.connection.backend().display_ptr().cast();
+                let surface = wl_surface.id().as_ptr().cast();
 
-            (
-                Some(Gpu::new(display, surface)),
-                self.make_fractional(wl_surface),
-            )
+                (
+                    Some(Gpu::new(display, surface)),
+                    None,
+                    self.make_fractional(&wl_surface),
+                )
+            }
         } else {
-            (None, None)
+            (None, None, None)
         };
 
         let window = OpenWindow {
@@ -94,6 +109,8 @@ impl WaylandState {
 
             gpu,
 
+            transparent,
+
             fractional,
 
             role,
@@ -106,7 +123,7 @@ impl WaylandState {
         self.windows.push(window);
     }
 
-    // creates a fresh layer surface + gpu for any hidden layer window that just became visible
+    // creates a fresh layer surface + gpu (or transparent shm backing) for any hidden layer window that just became visible
     pub fn materialize_layers(&mut self) {
         for idx in 0..self.windows.len() {
             if !self.windows[idx].needs_layer_surface() {
@@ -129,13 +146,26 @@ impl WaylandState {
                 self.scale_factor,
             );
 
-            let display = self.connection.backend().display_ptr().cast();
-            let surface_ptr = layer_surface.wl_surface().id().as_ptr().cast();
-            let gpu = Gpu::new(display, surface_ptr);
-            let fractional = self.make_fractional(layer_surface.wl_surface());
+            let surface_obj = layer_surface.wl_surface().clone();
+            let transparent = if settings.transparent_input {
+                self.make_transparent(&surface_obj)
+            } else {
+                None
+            };
+            let (gpu, fractional) = if transparent.is_some() {
+                (None, None)
+            } else {
+                let display = self.connection.backend().display_ptr().cast();
+                let surface_ptr = surface_obj.id().as_ptr().cast();
+                (
+                    Some(Gpu::new(display, surface_ptr)),
+                    self.make_fractional(&surface_obj),
+                )
+            };
 
             let window = &mut self.windows[idx];
-            window.gpu = Some(gpu);
+            window.gpu = gpu;
+            window.transparent = transparent;
             window.fractional = fractional;
             if let Role::Layer { surface, .. } = &mut window.role {
                 *surface = Some(layer_surface);
