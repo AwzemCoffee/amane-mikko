@@ -1,4 +1,5 @@
 mod pulse;
+mod sample;
 
 use crate::Service;
 use crate::services::worker;
@@ -98,6 +99,16 @@ impl Audio {
 
     pub fn toggle_microphone_mute() {
         worker::run(|| toggle(Device::Input));
+    }
+
+    /// Plays a short uncompressed PCM WAV sound effect on the default output sink.
+    pub fn play_wav(name: &'static str, wav_bytes: &'static [u8]) {
+        sample::play_wav(name, wav_bytes);
+    }
+
+    /// Returns `true` if `wav_bytes` is a valid WAV stream supported by [`Audio::play_wav`].
+    pub fn is_valid_wav(wav_bytes: &[u8]) -> bool {
+        sample::is_valid_wav(wav_bytes)
     }
 }
 
