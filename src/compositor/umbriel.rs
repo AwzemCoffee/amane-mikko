@@ -7,9 +7,15 @@ use serde_json::Value;
 use crate::Workspace;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+enum Selector {
+    Name(String),
+    Index(u32),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Target {
     raw_id: String,
-    selector: String,
+    selector: Selector,
     output: Option<String>,
 }
 
@@ -78,15 +84,21 @@ fn target_for(id: i64) -> Option<Target> {
 }
 
 fn focus_args(target: &Target) -> Vec<String> {
-    let mut args = vec![
-        String::from("msg"),
-        String::from("workspace-switch"),
-        target.selector.clone(),
-    ];
+    let mut args = vec![String::from("msg"), String::from("workspace-switch")];
 
-    if let Some(output) = &target.output {
-        args.push(String::from("--output"));
-        args.push(output.clone());
+    match &target.selector {
+        Selector::Name(name) => {
+            args.push(name.clone());
+        }
+        Selector::Index(index) => {
+            args.push(String::from("--index"));
+            args.push(index.to_string());
+
+            if let Some(output) = &target.output {
+                args.push(String::from("--output"));
+                args.push(output.clone());
+            }
+        }
     }
 
     args
@@ -95,18 +107,18 @@ fn focus_args(target: &Target) -> Vec<String> {
 fn register_target(
     targets: &mut Vec<Target>,
     raw_id: &str,
-    selector: &str,
+    selector: Selector,
     output: Option<&str>,
 ) -> i64 {
     if let Some(slot) = targets.iter().position(|target| target.raw_id == raw_id) {
-        targets[slot].selector = selector.to_string();
+        targets[slot].selector = selector;
         targets[slot].output = output.map(String::from);
         return (slot + 1) as i64;
     }
 
     targets.push(Target {
         raw_id: raw_id.to_string(),
-        selector: selector.to_string(),
+        selector,
         output: output.map(String::from),
     });
 
@@ -136,15 +148,15 @@ fn parse(line: &str, targets: &mut Vec<Target>) -> Option<Vec<Workspace>> {
 
         let selector = name
             .as_deref()
-            .map(String::from)
-            .unwrap_or_else(|| index.to_string());
+            .map(|name| Selector::Name(name.to_string()))
+            .unwrap_or(Selector::Index(index));
 
         let output = item["output"]
             .as_str()
             .filter(|output| !output.is_empty())
             .map(String::from);
 
-        let id = register_target(targets, raw_id, &selector, output.as_deref());
+        let id = register_target(targets, raw_id, selector, output.as_deref());
 
         let windows = u32::try_from(item["window_count"].as_u64().unwrap_or(0)).unwrap_or(0);
 
@@ -214,24 +226,38 @@ mod tests {
 
     #[test]
     fn builds_workspace_switch_args() {
-        let target = Target {
+        let named = Target {
             raw_id: String::from("DP-1:2"),
-            selector: String::from("code"),
+            selector: Selector::Name(String::from("code")),
             output: Some(String::from("DP-1")),
         };
 
         assert_eq!(
-            focus_args(&target),
-            vec!["msg", "workspace-switch", "code", "--output", "DP-1"]
+            focus_args(&named),
+            vec!["msg", "workspace-switch", "code"]
+        );
+
+        let indexed = Target {
+            raw_id: String::from("DP-1:1"),
+            selector: Selector::Index(1),
+            output: Some(String::from("DP-1")),
+        };
+
+        assert_eq!(
+            focus_args(&indexed),
+            vec!["msg", "workspace-switch", "--index", "1", "--output", "DP-1"]
         );
 
         let no_output = Target {
             raw_id: String::from("1"),
-            selector: String::from("1"),
+            selector: Selector::Index(1),
             output: None,
         };
 
-        assert_eq!(focus_args(&no_output), vec!["msg", "workspace-switch", "1"]);
+        assert_eq!(
+            focus_args(&no_output),
+            vec!["msg", "workspace-switch", "--index", "1"]
+        );
     }
 
     #[test]
