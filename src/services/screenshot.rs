@@ -151,35 +151,83 @@ impl CapturedImage {
         }
     }
 
-    /// Encode the RGBA8 image into PNG bytes.
-    pub fn encode_png(&self) -> Result<Vec<u8>, String> {
+    fn is_opaque(&self) -> bool {
+        self.rgba.chunks_exact(4).all(|px| px[3] == 255)
+    }
+
+    fn encode_png_with(&self, compression: png::Compression) -> Result<Vec<u8>, String> {
         let mut out = Vec::new();
         {
             let mut encoder = png::Encoder::new(&mut out, self.width, self.height);
-            encoder.set_color(png::ColorType::Rgba);
             encoder.set_depth(png::BitDepth::Eight);
-            encoder.set_compression(png::Compression::Fast);
-            let mut writer = encoder
-                .write_header()
-                .map_err(|err| format!("png header error: {err}"))?;
-            writer
-                .write_image_data(&self.rgba)
-                .map_err(|err| format!("png encode error: {err}"))?;
+            encoder.set_compression(compression);
+            if self.is_opaque() {
+                encoder.set_color(png::ColorType::Rgb);
+                let mut rgb = Vec::with_capacity((self.width * self.height * 3) as usize);
+                for px in self.rgba.chunks_exact(4) {
+                    rgb.extend_from_slice(&px[..3]);
+                }
+                let mut writer = encoder
+                    .write_header()
+                    .map_err(|err| format!("png header error: {err}"))?;
+                writer
+                    .write_image_data(&rgb)
+                    .map_err(|err| format!("png encode error: {err}"))?;
+            } else {
+                encoder.set_color(png::ColorType::Rgba);
+                let mut writer = encoder
+                    .write_header()
+                    .map_err(|err| format!("png header error: {err}"))?;
+                writer
+                    .write_image_data(&self.rgba)
+                    .map_err(|err| format!("png encode error: {err}"))?;
+            }
         }
         Ok(out)
     }
 
-    /// Encode to PNG, write to `path` (creating parent directories if needed), and return the PNG bytes.
+    /// Encode the RGBA8 image into PNG bytes using fast compression (ideal for clipboard transfers).
+    pub fn encode_png(&self) -> Result<Vec<u8>, String> {
+        self.encode_png_with(png::Compression::Fast)
+    }
+
+    /// Encode to PNG (balanced compression, stripping opaque alpha), write to `path`
+    /// (creating parent directories if needed), and return the PNG bytes.
     pub fn save_png(&self, path: &Path) -> Result<Vec<u8>, String> {
-        let png_bytes = self.encode_png()?;
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
-        }
-        fs::write(path, &png_bytes)
-            .map_err(|err| format!("failed to write {}: {err}", path.display()))?;
+        let png_bytes = self.encode_png_with(png::Compression::Balanced)?;
+        write_bytes_to_path(path, &png_bytes)?;
         Ok(png_bytes)
     }
+
+    /// Encode the RGBA8 image into JPEG bytes at `quality` (`1..=100`).
+    pub fn encode_jpeg(&self, quality: u8) -> Result<Vec<u8>, String> {
+        let w = u16::try_from(self.width)
+            .map_err(|_| format!("jpeg width {} exceeds u16::MAX", self.width))?;
+        let h = u16::try_from(self.height)
+            .map_err(|_| format!("jpeg height {} exceeds u16::MAX", self.height))?;
+        let mut out = Vec::new();
+        let encoder = jpeg_encoder::Encoder::new(&mut out, quality.clamp(1, 100));
+        encoder
+            .encode(&self.rgba, w, h, jpeg_encoder::ColorType::Rgba)
+            .map_err(|err| format!("jpeg encode error: {err}"))?;
+        Ok(out)
+    }
+
+    /// Encode to JPEG at `quality` (`1..=100`), write to `path` (creating parent directories if
+    /// needed), and return the JPEG bytes.
+    pub fn save_jpeg(&self, path: &Path, quality: u8) -> Result<Vec<u8>, String> {
+        let jpeg_bytes = self.encode_jpeg(quality)?;
+        write_bytes_to_path(path, &jpeg_bytes)?;
+        Ok(jpeg_bytes)
+    }
+}
+
+fn write_bytes_to_path(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("failed to create directory {}: {err}", parent.display()))?;
+    }
+    fs::write(path, bytes).map_err(|err| format!("failed to write {}: {err}", path.display()))
 }
 
 /// Pure-Rust Wayland screenshot capture (`zwlr_screencopy_manager_v1`),
@@ -926,5 +974,55 @@ mod tests {
 
         let same = shrunk.downscale_fit(10, 10);
         assert_eq!((same.width, same.height), (4, 2));
+    }
+
+    #[test]
+    fn encode_jpeg_produces_valid_jpeg_and_respects_quality() {
+        // 64x64 patterned image so JPEG quality visibly affects compressed size
+        let mut rgba = Vec::with_capacity(64 * 64 * 4);
+        for y in 0..64u32 {
+            for x in 0..64u32 {
+                let r = ((x * 7 + y * 3) % 256) as u8;
+                let g = ((x * 5 + y * 11) % 256) as u8;
+                let b = ((x * 13 + y * 2) % 256) as u8;
+                rgba.extend_from_slice(&[r, g, b, 255]);
+            }
+        }
+        let img = CapturedImage {
+            width: 64,
+            height: 64,
+            rgba,
+        };
+
+        let low = img.encode_jpeg(25).expect("encode low jpeg");
+        let high = img.encode_jpeg(95).expect("encode high jpeg");
+        // JPEG SOI marker (0xFF, 0xD8)
+        assert_eq!(&low[..2], &[0xFF, 0xD8]);
+        assert_eq!(&high[..2], &[0xFF, 0xD8]);
+        assert!(
+            low.len() < high.len(),
+            "expected quality 25 ({}) < quality 95 ({})",
+            low.len(),
+            high.len()
+        );
+    }
+
+    #[test]
+    fn encode_png_produces_valid_png_for_opaque_and_alpha() {
+        let opaque = CapturedImage {
+            width: 4,
+            height: 4,
+            rgba: vec![120, 180, 220, 255].repeat(16),
+        };
+        let bytes = opaque.encode_png().expect("opaque png");
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+
+        let semi = CapturedImage {
+            width: 4,
+            height: 4,
+            rgba: vec![120, 180, 220, 128].repeat(16),
+        };
+        let semi_bytes = semi.encode_png().expect("alpha png");
+        assert_eq!(&semi_bytes[..8], b"\x89PNG\r\n\x1a\n");
     }
 }
