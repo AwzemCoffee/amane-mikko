@@ -2,6 +2,7 @@
 mod allocator;
 mod animation;
 mod app;
+mod cache;
 mod changes;
 mod compositor;
 mod dbus;
@@ -48,7 +49,7 @@ pub use placement::{Align, Center, End, Justify, Padding, Size, Start};
 pub use process::{lines, output, spawn};
 pub use services::{
     AccessPoint, Action, Apps, Audio, Battery, Bluetooth, BluetoothDevice, Brightness,
-    CaptureRegion, CapturedImage, Cpu, DesktopApp, FileChooser, FileChooserError,
+    CaptureRegion, CapturedImage, Clipboard, Cpu, DesktopApp, FileChooser, FileChooserError,
     FileChooserOutcome, FileChooserRequest, FileFilter, FileFilterRule, Link, Lock, Media,
     MediaPlayer, Memory, Network, Notification, Notifications, Palette, Pam, PamConfig, PamError,
     PamMessage, PamMessageKind, PamResult, Screenshot, Service, Session, Tray, TrayItem,
