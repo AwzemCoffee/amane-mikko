@@ -6,11 +6,13 @@ mod brightness;
 mod clipboard;
 mod cpu;
 mod file_chooser;
+mod idle;
 mod lock;
 mod media;
 mod memory;
 mod network;
 mod notifications;
+mod output_power;
 mod palette;
 mod pam;
 mod screenshot;
@@ -41,11 +43,13 @@ pub use file_chooser::{
     FileChooser, FileChooserError, FileChooserOutcome, FileChooserRequest, FileFilter,
     FileFilterRule,
 };
+pub use idle::{Idle, IdleEvent, IdleTimer};
 pub use lock::Lock;
 pub use media::{Media, MediaPlayer};
 pub use memory::Memory;
 pub use network::{AccessPoint, Link, Network};
 pub use notifications::{Action, Notification, Notifications, Urgency};
+pub use output_power::OutputPower;
 pub use palette::Palette;
 pub use pam::{Pam, PamConfig, PamError, PamMessage, PamMessageKind, PamResult};
 pub use screenshot::{CaptureRegion, CapturedImage, Screenshot};

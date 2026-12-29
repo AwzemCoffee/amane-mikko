@@ -50,10 +50,10 @@ pub use process::{lines, output, spawn};
 pub use services::{
     AccessPoint, Action, Apps, Audio, Battery, Bluetooth, BluetoothDevice, Brightness,
     CaptureRegion, CapturedImage, Clipboard, Cpu, DesktopApp, FileChooser, FileChooserError,
-    FileChooserOutcome, FileChooserRequest, FileFilter, FileFilterRule, Link, Lock, Media,
-    MediaPlayer, Memory, Network, Notification, Notifications, Palette, Pam, PamConfig, PamError,
-    PamMessage, PamMessageKind, PamResult, Screenshot, Service, Session, Tray, TrayItem,
-    TrayMenuItem, Urgency, Workspace, Workspaces,
+    FileChooserOutcome, FileChooserRequest, FileFilter, FileFilterRule, Idle, IdleEvent, IdleTimer,
+    Link, Lock, Media, MediaPlayer, Memory, Network, Notification, Notifications, OutputPower,
+    Palette, Pam, PamConfig, PamError, PamMessage, PamMessageKind, PamResult, Screenshot, Service,
+    Session, Tray, TrayItem, TrayMenuItem, Urgency, Workspace, Workspaces,
 };
 pub use style::{Fill, Image, Mask, Radius, Shadow};
 pub use widgets::{

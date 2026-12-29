@@ -19,6 +19,10 @@ pub fn insert(handle: &LoopHandle<'static, WaylandState>) {
 
             state.paste_if_asked();
 
+            state.sync_idle_timers_if_dirty();
+
+            state.apply_output_power_if_asked();
+
             state.request_changed_frames();
         })
         .expect("failed to insert wake ping");

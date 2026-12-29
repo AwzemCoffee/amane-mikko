@@ -31,7 +31,8 @@ impl OutputHandler for WaylandState {
         }
 
         // a monitor plugged in while locked needs a lock screen too
-        self.open_lock(output);
+        self.open_lock(output.clone());
+        self.bind_output_power(&output);
     }
 
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
@@ -57,6 +58,7 @@ impl OutputHandler for WaylandState {
 
     // dropping a window destroys its layer surface
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: WlOutput) {
+        self.unbind_output_power(&output);
         self.windows
             .retain(|window| window.output.as_ref() != Some(&output));
     }

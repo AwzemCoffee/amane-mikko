@@ -10,6 +10,7 @@ impl SeatHandler for WaylandState {
 
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, seat: WlSeat) {
         self.create_clipboard_device(&seat);
+        self.sync_idle_timers();
     }
 
     fn new_capability(
@@ -85,6 +86,9 @@ impl SeatHandler for WaylandState {
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {
         if let Some(device) = self.clipboard_device.take() {
             device.destroy();
+        }
+        if self.seat.seats().next().is_none() {
+            self.clear_idle_notifications();
         }
     }
 }

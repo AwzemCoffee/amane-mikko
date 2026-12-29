@@ -1,11 +1,13 @@
 mod clipboard;
 mod compositor;
 mod dropped;
+mod idle;
 mod keyboard;
 mod layer;
 mod lock;
 mod normal;
 mod output;
+mod output_power;
 mod pointer;
 mod redraw;
 mod scale;
@@ -44,15 +46,20 @@ use wayland_client::{
     globals::registry_queue_init,
     protocol::{wl_keyboard::WlKeyboard, wl_surface::WlSurface},
 };
+use wayland_protocols::ext::idle_notify::v1::client::{
+    ext_idle_notification_v1::ExtIdleNotificationV1, ext_idle_notifier_v1::ExtIdleNotifierV1,
+};
+use wayland_protocols_wlr::output_power_management::v1::client::zwlr_output_power_manager_v1::ZwlrOutputPowerManagerV1;
 
 use crate::ipc::IpcHandlers;
 use crate::scale::ScaleFactor;
 use crate::window::NamedWindow;
-use crate::{Cursor, LayerWindow, Monitor};
+use crate::{Cursor, Idle, LayerWindow, Monitor, OutputPower};
 
 use std::rc::Rc;
 
 use clipboard::ClipboardPaste;
+use output_power::OutputPowerBinding;
 use surface::{OpenWindow, View};
 use transparent::TransparentPixel;
 
@@ -110,6 +117,14 @@ struct WaylandState {
     // the paste being typed, which holds the seat's only input method until it's done
     clipboard_paste: Option<ClipboardPaste>,
 
+    // user inactivity timers (ext-idle-notify-v1), none when the compositor lacks it
+    idle_notifier: Option<ExtIdleNotifierV1>,
+    idle_notifications: Vec<ExtIdleNotificationV1>,
+
+    // display power control (wlr-output-power-management-v1), none when the compositor lacks it
+    output_power_manager: Option<ZwlrOutputPowerManagerV1>,
+    output_powers: Vec<OutputPowerBinding>,
+
     // what the pointer was last set to on one of the windows, none after it leaves
     cursor_shown: Option<Cursor>,
 
@@ -159,6 +174,13 @@ impl WaylandApp {
 
         let input_method_manager = globals.bind(&qh, 1..=1, ()).ok();
 
+        let idle_notifier: Option<ExtIdleNotifierV1> = globals.bind(&qh, 1..=2, ()).ok();
+        Idle::set_supported(idle_notifier.is_some());
+
+        let output_power_manager: Option<ZwlrOutputPowerManagerV1> =
+            globals.bind(&qh, 1..=1, ()).ok();
+        OutputPower::set_supported(output_power_manager.is_some());
+
         // windows per monitor are opened once the compositor describes each monitor
         let mut state = WaylandState {
             windows: Vec::new(),
@@ -200,6 +222,12 @@ impl WaylandApp {
             input_method_manager,
             clipboard_paste: None,
 
+            idle_notifier,
+            idle_notifications: Vec::new(),
+
+            output_power_manager,
+            output_powers: Vec::new(),
+
             qh,
 
             running: true,
@@ -209,6 +237,7 @@ impl WaylandApp {
         for seat in state.seat.seats() {
             state.create_clipboard_device(&seat);
         }
+        state.sync_idle_timers();
 
         for view in views {
             state.open(View::Plain(view), None);

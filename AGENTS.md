@@ -14,6 +14,7 @@ Amane provides `Notifications`, `Apps`, `Audio`, `Network`, `Bluetooth`, `Batter
 1. **Umbriel WM backend (`src/compositor/umbriel.rs`):** Detects `UMBRIEL_SOCKET` and integrates with `noctalia-dev/umbriel` (`umbriel workspaces`, `umbriel subscribe workspaces`, `umbriel msg workspace-switch`).
 2. **StatusNotifierItem (SNI) system tray (`src/services/tray.rs`):** Reactive D-Bus `StatusNotifierWatcher` / `StatusNotifierItem` / `DBusMenu` service for tray icons and context menus.
 3. **Session lock & suspend bridge (`src/wayland/lock.rs`, `src/services/lock.rs`, `src/services/session.rs`):** `ext-session-lock-v1` lifecycle (`Lock::active`, configurable PAM service) and `systemd-logind` `PrepareForSleep` / `Session.Lock` integration.
+4. **Idle & output power primitives (`src/wayland/idle.rs`, `src/services/idle.rs`, `src/wayland/output_power.rs`, `src/services/output_power.rs`):** `ext-idle-notify-v1` dynamic multi-timer inactivity notifications (`Idle`) and `wlr-output-power-management-v1` DPMS blank/unblank (`OutputPower`).
 
 ## Context Pointers
 
